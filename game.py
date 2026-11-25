@@ -2,9 +2,9 @@ import ursina as ur
 from player import Player_Piece, Animated_Piece
 class Main(ur.Entity):
     '''
-    Meant to be the father of them all. Forced to be the class pulling the strings
+    Born to be everything there is. Forced to be the the father of them all. 
     '''
-    def __init__(self, board_instance, camera_instance, ui_instance):
+    def __init__(self, board_instance, camera_instance, ui_instance, network_mode: bool = False):
         super().__init__()
         self.players = []
         self.current_player = 0
@@ -12,6 +12,10 @@ class Main(ur.Entity):
         self.cam = camera_instance
         self.ui = ui_instance
         self.dice = None # Generated later
+
+        # In network_mode the server is authoritative.
+        # Client only animates movement / visuals from server events.
+        self.network_mode = network_mode
 
         self.ready = True # Used to prevent dice throwing at inappropriate times (e.g., during animations or card interactions).
 
@@ -25,8 +29,17 @@ class Main(ur.Entity):
         self._card_tween = None
         self._card_tween_on_done = None
         ur.Text.size=0.05
+
         self.buy = ur.Button(parent=ur.camera.ui, text="Buy", color=ur.color.blue, position=(-0.115, -0.4), scale=(0.115*2, 0.1), on_click=self.buy_property, enabled=False)
         self.auction = ur.Button(parent=ur.camera.ui, text="Auction", color=ur.color.white, position=(0.115, -0.4), scale=(0.115*2, 0.1), on_click=self.auction_property, enabled=False, text_color=ur.color.black)
+        
+        self.overlay = ur.Entity(parent=ur.camera.ui, model=ur.Quad(aspect=1.4/0.8), color=ur.color.rgba(255, 255, 255, 1), scale=(1.4, 0.8), enabled=False)
+        seperator_1 = ur.Entity(parent=self.overlay, model=ur.Quad(aspect=1/0.01), position=(0.3, 0, -0.5), scale=(0.005, 1), color=ur.color.gray)
+        seperator_2 = ur.Entity(parent=self.overlay, model="cube", position=(-0.1, -0.3, -0.5), world_scale=(22.4, 0.14), color=ur.color.gray)
+        raise_10 = ur.Button(parent=self.overlay, text="Raise $10", position=(0.1, -0.4, -0.1), scale=(0.3, 0.1), color=ur.color.red, on_click=lambda: self.raise_bid(10))
+        raise_100 = ur.Button(parent=self.overlay, text="Raise $100", position=(-0.3, -0.4, -0.1), scale=(0.3, 0.1), color=ur.color.red, on_click=lambda: self.raise_bid(100))
+        self.current_highest_bid = ur.Text(parent=self.overlay, text=f"Current Bid: None \nCurrent Highest Bidder: None", position=(-0.2, 0.3, -0.5), scale=0.5, color=ur.color.black)
+        self.current_highest_bidder = ur.Entity(parent=self.overlay, model=ur.Quad(aspect=0.5, radius=0.02), position=(0, 0, -0.5), scale=(0.5, 0.1), color=ur.color.gray, texture=None)
 
     def set_dice(self, dice_instance):
         self.dice = dice_instance
@@ -138,6 +151,12 @@ class Main(ur.Entity):
         if self._steps_left <= 0:
             self._moving = False
 
+            if self.network_mode:
+                # In multiplayer mode, do not apply local rules here (rent/cards/tax/turn changes).
+                # The authoritative server should emit follow-up events.
+                self.ready = True
+                return
+
             if self._move_double:
                 if self.dice:
                     ur.invoke(self.dice.throw_dice)
@@ -146,8 +165,29 @@ class Main(ur.Entity):
                 curr_player.money -= self.board.cards[curr_player.tile_position].rent[0]
                 print(f"Paid rent of {self.board.cards[curr_player.tile_position].rent[0]} to {self.board.cards[curr_player.tile_position].owner}.")
                 self.reset_card()
-                
 
+            elif self.board.cards[curr_player.tile_position].name == "Chance" or self.board.cards[curr_player.tile_position].name == "Community Chest":
+                self.chance_or_community()
+
+            elif self.board.cards[curr_player.tile_position].name == "Income Tax" or self.board.cards[curr_player.tile_position].name == "Luxury Tax":
+                tax_amount = self.board.cards[curr_player.tile_position].price
+                curr_player.money -= tax_amount
+                print(f"Paid tax of {tax_amount}.")
+                self.reset_card()
+
+            elif self.board.cards[curr_player.tile_position].name == "Go To Jail":
+                print("Go to Jail! Moving player to Jail tile.")
+                curr_player.tile_position = 10 # Jail tile index
+                curr_player.jail_time = 3 
+                target_pos = self.tile_positions[curr_player.tile_position]
+                curr_player.position = (target_pos.x, target_pos.y + self._jump_height, target_pos.z)
+                ur.invoke(curr_player.animate_position, target_pos, duration=self._step_duration, curve=ur.curve.in_sine)
+                self.reset_card()
+
+            elif self.board.cards[curr_player.tile_position].name == "Free Parking" or self.board.cards[curr_player.tile_position].name == "Jail" or self.board.cards[curr_player.tile_position].name == "Start":
+                print(f"Landed on {self.board.cards[curr_player.tile_position].name}. No action needed.")
+                self.reset_card()
+                
             else:    
                 ur.invoke(self.show_card, self.board.cards[curr_player.tile_position])            
             return
@@ -165,8 +205,19 @@ class Main(ur.Entity):
         self._steps_left -= 1
         ur.invoke(self._move_step, delay=dur)
 
-            
     
+    def next_available_player(self):
+        '''
+        Get the next player who is not bankrupt. If all players are bankrupt, return None.
+        '''
+        while True:
+            for i in range(1, len(self.players) + 1):
+                next_index = (self.current_player + i) % len(self.players)
+                if self.players[next_index].money > 0 and self.players[next_index].jail_time == 0:
+                    return next_index
+                else:
+                    self.players[next_index].jail_time = max(0, self.players[next_index].jail_time - 1)
+        
     def display_gif(self):
         '''
         Mario is the mastermind behind this game. He gets angry if you try to exit the game.
@@ -284,22 +335,54 @@ class Main(ur.Entity):
         if self.temp_card.texture != None:
             print(curr_player.texture)
             self.temp_card.texture = curr_player.texture
-                    
+
         self.reset_card()   
     
     def auction_property(self):
         print("Property auctioned!")
-        # Implement auction logic here (e.g., start bidding process, determine winner, etc.)
-        self.reset_card()
+        self.auction_price = 10
+        self.overlay.enabled = True
+        self.buy.disable()
+        self.auction.disable()
+        self.ui.auction_position()
+
+    def raise_bid(self, amount):
+        # Implement logic to raise the current bid by the specified amount.
+        if self.players[self.current_player].money < self.auction_price + amount:
+            print("Not enough money to raise the bid.")
+            return
+        self.auction_price += amount
+        self.highest_bidder = self.players[self.current_player]
+        self.current_highest_bid.text = f"Current Bid: ${self.auction_price} \nCurrent Highest Bidder: {self.players[self.current_player].p_name}"
+        self.current_highest_bidder.texture = self.players[self.current_player].texture
+        ur.invoke(self.end_auction, delay=5) # End auction after 5 seconds (for testing purposes)
     
+    def end_auction(self):
+        # Implement logic to finalize the auction, assign the property to the winner, and deduct the winning bid from their money.
+        self.ui.auction_position(pos=(2.5, 3, 0.5)) # Move UI back to original position
+        self.overlay.enabled = False
+        self.reset_card()
+
     def reset_card(self):
+        print("Resetting card and moving to next player.")
         self.ui.update_ui(self.players[self.current_player])
         self.ready = True
-        self.current_player = (self.current_player + 1) % len(self.players)
+        index = self.next_available_player()
+        if index is not None:
+            print(f"Next player: {self.players[index].p_name}")
+            self.current_player = index
+        else:
+            print("All players are bankrupt! Game over.")
+            self.display_gif()
+            return  
         self.buy.disable()
         self.auction.disable()
         self.cam.return_to_board_view()
-        self.return_to_origin()
+        self.ui.highlight_player(self.players[self.current_player])
+        try:
+            self.return_to_origin()
+        except Exception as e:
+            print("passt scho")
 
 
     def update(self):

@@ -26,6 +26,7 @@ class Player_Piece(ur.Entity):
         self.tex = texture
         self.user_color = ur.color.white
         self.owned_properties = []
+        self.jail_time = 0
         
     def __repr__(self):
         return f"<Player_Piece name={self.p_name} money={self.money} tile_position={self.tile_position}>"
@@ -56,6 +57,7 @@ class Animated_Piece(ur.Animation):
         self.tex = texture
         self.user_color = ur.color.white
         self.owned_properties = []
+        self.jail_time = 0
 
     
     def __repr__(self):

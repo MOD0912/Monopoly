@@ -1,2 +1,7 @@
 # Core runtime
 ursina
+
+# Multiplayer (REST + SSE)
+fastapi
+uvicorn
+requests

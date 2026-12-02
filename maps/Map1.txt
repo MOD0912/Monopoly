@@ -1,0 +1,40 @@
+Start;;
+Mediterranean Avenue;60;#964B00
+Community Chest;;
+Baltic Avenue;60;#964B00
+Income Tax;-200;
+Reading Railroad;200;
+Oriental Avenue;100;#00FFFF
+Chance;;
+Vermont Avenue;100;#00FFFF
+Connecticut Avenue;120;#00FFFF
+Jail;;
+St. Charles Place;140;#FF00FF
+Electric Company;150;
+States Avenue;140;#FF00FF
+Virginia Avenue;160;#FF00FF
+Pennsylvania Railroad;200;
+St. James Place;180;#FF00FF
+Community Chest;;
+Tennessee Avenue;180;#FFA500
+New York Avenue;200;#FFA500
+Free Parking;;
+Kentucky Avenue;220;#FF0000
+Chance;;
+Indiana Avenue;220;#FF0000
+Illinois Avenue;240;#FF0000
+B. & O. Railroad;200;
+Atlantic Avenue;260;#FFFF00
+Ventnor Avenue;260;#FFFF00
+Water Works;150;
+Marvin Gardens;280;#FFFF00
+Go To Jail;;
+Pacific Avenue;300;#8B4513
+North Carolina Avenue;300;#8B4513
+Community Chest;;
+Pennsylvania Avenue;320;#8B4513
+Short Line;200;
+Chance;;
+Park Place;350;#4B4B4B
+Luxury Tax;-175;
+Boardwalk;400;#4B4B4B
